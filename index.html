@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MapLibre updateData repro</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: sans-serif;
+      }
+
+      .layout {
+        display: grid;
+        grid-template-columns: 280px 1fr;
+        min-height: 100vh;
+      }
+
+      .panel {
+        padding: 12px;
+        border-right: 1px solid #c8c8c8;
+        background: #f7f7f7;
+      }
+
+      h1 {
+        margin: 0 0 10px;
+        font-size: 1rem;
+      }
+
+      p {
+        margin: 0 0 10px;
+        color: #333;
+        font-size: 0.9rem;
+      }
+
+      .controls {
+        display: grid;
+        gap: 6px;
+      }
+
+      button,
+      select {
+        width: 100%;
+        border: 1px solid #b9b9b9;
+        background: #fff;
+        padding: 8px;
+        border-radius: 4px;
+        font: inherit;
+        text-align: left;
+      }
+
+      #map {
+        width: 100%;
+        min-height: 100vh;
+      }
+
+      @media (max-width: 900px) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
+
+        #map {
+          min-height: 60vh;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="layout">
+      <aside class="panel">
+        <h1>MapLibre updateData repro</h1>
+        <label for="maplibre-version">MapLibre version</label>
+        <select id="maplibre-version">
+          <option value="5.19.0">5.19.0</option>
+          <option value="5.20.0">5.20.0</option>
+          <option value="5.22.0">5.22.0</option>
+        </select>
+        <p>To reproduce:</p>
+        <ol>
+          <li>
+            Click "updateData" once to add 5 features:
+            <code>
+              source.updateData({ add: fixedFeatures.features, update: []
+              });.</code
+            >
+          </li>
+          <li>Observe how many points are drawn.</li>
+          <li>Click "setData" as control behavior.</li>
+        </ol>
+        <div class="controls">
+          <button id="one-batch">updateData</button>
+          <button id="add-all-setdata">setData</button>
+        </div>
+      </aside>
+
+      <main id="map"></main>
+    </div>
+
+    <script>
+      (function () {
+        const supportedVersions = ["5.19.0", "5.20.0", "5.22.0"];
+        const params = new URLSearchParams(globalThis.location.search);
+        const selectedVersion = params.get("maplibre");
+        const mapLibreVersion = supportedVersions.includes(selectedVersion)
+          ? selectedVersion
+          : "5.22.0";
+
+        globalThis.MAPLIBRE_VERSION = mapLibreVersion;
+
+        document.title = "MapLibre updateData repro (v" + mapLibreVersion + ")";
+
+        const versionLabel = document.getElementById("maplibre-version");
+        if (versionLabel) {
+          versionLabel.value = mapLibreVersion;
+          versionLabel.addEventListener("change", () => {
+            const nextUrl = new URL(globalThis.location.href);
+            nextUrl.searchParams.set("maplibre", versionLabel.value);
+            globalThis.location.href = nextUrl.toString();
+          });
+        }
+
+        const styleTag = document.createElement("link");
+        styleTag.rel = "stylesheet";
+        styleTag.href =
+          "https://unpkg.com/maplibre-gl@" +
+          mapLibreVersion +
+          "/dist/maplibre-gl.css";
+        document.head.appendChild(styleTag);
+
+        const scriptTag = document.createElement("script");
+        scriptTag.src =
+          "https://unpkg.com/maplibre-gl@" +
+          mapLibreVersion +
+          "/dist/maplibre-gl.js";
+        scriptTag.onload = () => {
+          const sourceId = "points";
+          const fixedFeatures = {
+            type: "FeatureCollection",
+            features: [
+              {
+                type: "Feature",
+                geometry: { type: "Point", coordinates: [4.8, 66] },
+                properties: { mmsi: 257000001 },
+              },
+              {
+                type: "Feature",
+                geometry: { type: "Point", coordinates: [5.5, 66.3] },
+                properties: { mmsi: 257000002 },
+              },
+              {
+                type: "Feature",
+                geometry: { type: "Point", coordinates: [6.2, 66.6] },
+                properties: { mmsi: 257000003 },
+              },
+              {
+                type: "Feature",
+                geometry: { type: "Point", coordinates: [6.9, 66.9] },
+                properties: { mmsi: 257000004 },
+              },
+              {
+                type: "Feature",
+                geometry: { type: "Point", coordinates: [7.6, 67.2] },
+                properties: { mmsi: 257000005 },
+              },
+            ],
+          };
+
+          const map = new maplibregl.Map({
+            container: "map",
+            center: [5.8, 66.6],
+            zoom: 5,
+            style: {
+              version: 8,
+              sources: {
+                osm: {
+                  type: "raster",
+                  tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+                  tileSize: 256,
+                  attribution: "© OpenStreetMap contributors",
+                },
+              },
+              layers: [{ id: "osm", type: "raster", source: "osm" }],
+            },
+          });
+
+          map.on("load", () => {
+            map.addSource(sourceId, {
+              type: "geojson",
+              data: { type: "FeatureCollection", features: [] },
+              promoteId: "mmsi",
+            });
+
+            map.addLayer({
+              id: "vessel-points",
+              type: "circle",
+              source: sourceId,
+              paint: {
+                "circle-color": "#0f7b6c",
+                "circle-opacity": 0.9,
+                "circle-radius": 6,
+              },
+            });
+          });
+
+          document.getElementById("one-batch").addEventListener("click", () => {
+            const source = map.getSource(sourceId);
+            source.updateData({ add: fixedFeatures.features, update: [] });
+          });
+
+          document
+            .getElementById("add-all-setdata")
+            .addEventListener("click", () => {
+              const source = map.getSource(sourceId);
+              source.setData(fixedFeatures);
+            });
+        };
+        document.body.appendChild(scriptTag);
+      })();
+    </script>
+  </body>
+</html>
